@@ -214,7 +214,7 @@ function counts(m, e) {
 function table(m) {
   const t = team(m), cols = 'style="grid-template-columns:56px repeat(' + t.length + ',minmax(0,1fr))"';
   const at = function (r, c) { return D.admin && !S.edit ? ' data-r="' + r + '" data-c="' + c + '"' : ''; };
-  return '<div class="g head" ' + cols + '><span' + at(0, 0) + '>' + (D.admin ? '날짜' : '') + '</span>' + t.map(function (s, i) { return '<span' + at(0, i + 1) + '>' + esc(s.name) + (D.admin ? counts(m, s.id) : '') + '</span>'; }).join('') + '</div>' + days(m).map(function (x) {
+  return '<div class="g head" ' + cols + '><span' + at(0, 0) + '>' + (D.admin ? '날짜' : '') + '</span>' + t.map(function (s, i) { return '<span' + at(0, i + 1) + '>' + esc(s.name) + (S.edit ? counts(m, s.id) : '') + '</span>'; }).join('') + '</div>' + days(m).map(function (x) {
     const note = [x.name, m.note[x.d]].filter(Boolean).join(' · ');
     return '<div class="g' + (x.now ? ' now' : '') + '" ' + cols + '>' + (D.admin ? '<button class="dt' + (x.red ? ' red' : '') + '"' + at(x.d, 0) + ' data-a="day" data-v="' + x.d + '" aria-label="' + x.d + '일 비고와 빨간날">' : '<div class="dt' + (x.red ? ' red' : '') + '">') + x.d + '<span>' + WD[x.w] + '</span>' + (D.admin ? '</button>' : '</div>') +
       t.map(function (s, i) {
