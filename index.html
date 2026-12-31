@@ -67,6 +67,7 @@ main{padding-bottom:210px!important}.empty{padding:40px 0;text-align:center;colo
 dialog{border:0;border-radius:20px;padding:22px;width:min(420px,calc(100vw - 32px));background:var(--bg);color:var(--ink)}dialog::backdrop{background:#0008}dialog h2{font-size:21px;margin-bottom:6px}dialog .bar{margin-top:18px}
 .cnt{display:flex;flex-wrap:wrap;justify-content:center;gap:3px;margin-top:4px}.cnt b{font-size:13px;line-height:20px;padding:0 6px;border-radius:6px;white-space:nowrap}.cnt .full{background:var(--ink);color:var(--bg)}
 .pick{cursor:cell;user-select:none;-webkit-user-select:none}.pk{position:relative}.pk::after{content:"";position:absolute;inset:-3px;border-radius:8px;background:light-dark(#2b7fff38,#6aa5ff4d);box-shadow:inset 0 0 0 2px light-dark(#1769e0,#8dbbff);pointer-events:none}.tip{display:none}@media(hover:hover) and (pointer:fine){.tip{display:block;font-size:14px;color:var(--mute);margin-bottom:8px}}
+#sv{position:fixed;top:8px;right:12px;z-index:8;font-size:13px;font-weight:700;padding:5px 12px;border-radius:10px;background:var(--ink);color:var(--bg);pointer-events:none}#sv:empty{display:none}#sv.bad{background:var(--req);color:#fff}
 #toast{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:12px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9;width:max-content;max-width:calc(100vw - 32px)}#toast.on{opacity:1}
 </style>
 <header><div class="w"><h1 id="store">iStore 근무표</h1><span id="me" class="mute"></span></div></header>
@@ -74,13 +75,16 @@ dialog{border:0;border-radius:20px;padding:22px;width:min(420px,calc(100vw - 32p
 <div id="dock"></div>
 <dialog id="dlg"></dialog>
 <div id="toast" role="status"></div>
+<div id="sv" role="status"></div>
 <script>
 /* 열쇠는 주소의 # 뒤에 있어 웹사이트 서버로 전송되지 않는다. 구글 쿠키도 보내지 않아(omit) 로그인 계정과 무관하다 */
 window.LINKTO = function (k) { return location.origin + location.pathname + '#' + k; };
+window.PEND = function () { let k = location.hash.slice(1); try { k = k || localStorage.getItem('k') || ''; } catch (e) { k = k || ''; } return 'q' + k.slice(0, 8); };
 window.BACKEND = function (act, json) {
   let k = location.hash.slice(1).replace(/[^a-z0-9]/gi, '');
   try { if (k) localStorage.setItem('k', k); else k = localStorage.getItem('k') || ''; } catch (e) { k = k || ''; }
-  return fetch('https://script.google.com/macros/s/AKfycbxGJp4GInc9Dtfbl3JlVZEi8Pf3dRvLNevD0vO86y5f7Ulh1p3QRe35UXEcUfQy3nSb1Q/exec', { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ k: k, act: act, p: json }) }).then(function (r) { return r.text(); });
+  const stop = new AbortController(), t = setTimeout(function () { stop.abort(); }, 25000);
+  return fetch('https://script.google.com/macros/s/AKfycbxGJp4GInc9Dtfbl3JlVZEi8Pf3dRvLNevD0vO86y5f7Ulh1p3QRe35UXEcUfQy3nSb1Q/exec', { method: 'POST', signal: stop.signal, credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ k: k, act: act, p: json }) }).then(function (r) { clearTimeout(t); return r.text(); });
 };
 window.BOOT = function () { window.START(); };
 window.addEventListener('hashchange', function () { window.START(); });
@@ -92,7 +96,7 @@ const esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g,
 const T = { A: ['A', '오픈', '10:20~19:20'], B: ['B', '마감', '12:00~21:00'], D: ['D', '풀타임', '10:20~21:00'], HA: ['HA', '오후반차', '10:20~14:50'], HB: ['HB', '오전반차', '16:30~21:00'], F: ['F', '풀타임', '10:20~21:00'], O: ['휴무', '휴무', ''], R: ['휴무', '신청휴무', ''], Y: ['연차', '연차', ''] };
 const LINK = function (k) { return window.LINKTO ? window.LINKTO(k) : D.url + '?k=' + k; };
 const WD = '일월화수목금토', ST = { wait: '확인 중', ok: '승인', no: '반려' };
-let D = null, S = {}, undo = [], queue = [], timer = 0, busy = false;
+let D = null, S = {}, undo = [], queue = [], sent = [], timer = 0, busy = false, bad = false;
 
 /* ---------- 달력과 빨간날 ---------- */
 const LUNAR = { 2026: ['2-17', '5-24', '9-25'], 2027: ['2-7', '5-13', '9-15'], 2028: ['1-27', '5-2', '10-3'], 2029: ['2-13', '5-20', '9-22'], 2030: ['2-3', '5-9', '9-12'], 2031: ['1-23', '5-28', '10-1'], 2032: ['2-11', '5-16', '9-19'], 2033: ['1-31', '5-6', '9-8'], 2034: ['2-19', '5-25', '9-27'], 2035: ['2-8', '5-15', '9-16'] };
@@ -318,39 +322,63 @@ function draw() {
   $('store').textContent = D.store; $('me').textContent = me.name + ' ' + me.role;
   $('app').innerHTML = D.admin ? adminView(m) : staffView(m);
   mark();
+  try { sessionStorage.setItem('ym', S.ym); } catch (e) { S.ym = S.ym; }
 }
 function blocked(msg) { D = null; $('dock').innerHTML = ''; $('me').textContent = ''; $('app').innerHTML = '<p class="empty" style="font-size:18px;color:var(--ink)">' + esc(msg) + '</p>'; }
 
 /* ---------- 통신 ---------- */
 function toast(t) { $('toast').textContent = t; $('toast').className = 'on'; clearTimeout(toast.t); toast.t = setTimeout(function () { $('toast').className = ''; }, 2400); }
 async function call(act, p, msg) {
-  if (busy) return false;
+  while (busy) await new Promise(function (r) { setTimeout(r, 60); });
   busy = true;
   try {
     const r = JSON.parse(await window.BACKEND(act, JSON.stringify(p || {})));
     if (r.error) { if (!D || act === 'load') blocked(r.error); else toast(r.error); return false; }
     D = r; if (!S.tab) S.tab = D.admin ? 'plan' : 'mine';
-    queue.forEach(function (q) { const c = M(q.ym).cells; (c[q.x[0]] = c[q.x[0]] || {})[q.x[1]] = q.x[2]; });
+    overlay();
+    if (!S.ym) try { S.ym = sessionStorage.getItem('ym') || ''; } catch (e) { S.ym = ''; }
     if (!S.ym || !cur()) { const now = key(new Date()).slice(0, 7), n = D.months.find(function (m) { return m.ym >= now; }) || D.months[D.months.length - 1]; S.ym = n.ym; }
     draw(); if (msg) toast(msg); return true;
   } catch (e) { if (D) toast('저장하지 못했어요. 인터넷 연결을 확인해 주세요.'); else blocked('불러오지 못했어요. 새로고침해 주세요.'); return false; }
   finally { busy = false; }
 }
-/* 칠한 칸은 모아서 저장 */
-async function flush() {
-  clearTimeout(timer); if (!queue.length) return;
-  if (busy) { timer = setTimeout(flush, 400); return; }
-  const ym = queue[0].ym, part = queue.filter(function (q) { return q.ym === ym; });
-  queue = queue.filter(function (q) { return q.ym !== ym; });
-  if (!await call('cells', { ym: ym, list: part.map(function (q) { return q.x; }) })) { queue = part.concat(queue); timer = setTimeout(flush, 4000); }
-  else if (queue.length) timer = setTimeout(flush, 100);
+/* 칠한 칸 저장: 계속 치는 중에도 0.6초마다 보내고, 서버가 받았다고 할 때까지 기기에도 적어 둔다 */
+const same = function (a, b) { return a.ym === b.ym && a.x[0] === b.x[0] && a.x[1] === b.x[1]; };
+function overlay() { sent.concat(queue).forEach(function (q) { const m = M(q.ym); if (!m) return; const c = m.cells[q.x[0]] = m.cells[q.x[0]] || {}; if (q.x[2]) c[q.x[1]] = q.x[2]; else delete c[q.x[1]]; }); }
+function note() {
+  const all = sent.concat(queue), e = $('sv');
+  if (window.PEND) try { if (all.length) localStorage.setItem(window.PEND(), JSON.stringify(all)); else localStorage.removeItem(window.PEND()); } catch (err) { bad = bad; }
+  clearTimeout(note.t); e.className = bad ? 'bad' : '';
+  if (all.length) e.textContent = bad ? '저장 못 함 · 다시 시도 중' : '저장 중…';
+  else if (e.textContent) { e.textContent = '저장됨'; note.t = setTimeout(function () { e.textContent = ''; }, 2000); }
 }
+async function flush() {
+  clearTimeout(timer); timer = 0;
+  if (!queue.length || sent.length) return;
+  const ym = queue[0].ym;
+  sent = queue.filter(function (q) { return q.ym === ym; }); queue = queue.filter(function (q) { return q.ym !== ym; }); note();
+  const ok = await call('cells', { ym: ym, list: sent.map(function (q) { return q.x; }) });
+  if (!ok) queue = sent.filter(function (a) { return !queue.some(function (b) { return same(a, b); }); }).concat(queue);
+  sent = []; bad = !ok; note();
+  if (queue.length) timer = setTimeout(flush, ok ? 50 : 4000);
+}
+/* 지난번에 저장이 끝나지 않은 칸이 있으면 이어서 저장 */
+function resume() {
+  let old = [];
+  if (window.PEND && D.admin) try { old = JSON.parse(localStorage.getItem(window.PEND()) || '[]'); } catch (e) { old = []; }
+  old = old.filter(function (q) { return M(q.ym); });
+  if (!old.length) return;
+  queue = old; S.ym = old[old.length - 1].ym; overlay(); draw(); toast('저장이 덜 된 ' + old.length + '칸을 이어서 저장해요.'); flush();
+}
+window.addEventListener('beforeunload', function (e) { if (!window.PEND && (sent.length || queue.length)) e.preventDefault(); });
 function paint(e, d, v, keep) {
   const m = cur(), c = m.cells[e] = m.cells[e] || {}, old = c[d] || '';
   if (old === v) return;
   if (!keep) undo.push([m.ym, e, d, old]);
   if (v) c[d] = v; else delete c[d];
-  queue.push({ ym: m.ym, x: [e, d, v] }); clearTimeout(timer); timer = setTimeout(flush, 900); draw();
+  const q = { ym: m.ym, x: [e, d, v] };
+  queue = queue.filter(function (o) { return !same(o, q); }).concat(q); note(); draw();
+  if (!timer && !sent.length) timer = setTimeout(flush, 600);
 }
 function ask(title, body, ok, warn) {
   return new Promise(function (res) {
@@ -510,11 +538,11 @@ document.addEventListener('click', async function (ev) {
   ACT[a](b.dataset.v, b);
 });
 document.addEventListener('input', function (e) { if (e.target.id === 'memo') S.memo = e.target.value; });
-document.addEventListener('visibilitychange', function () { if (document.hidden) flush(); else if (D && !queue.length && !S.edit && !S.pk && !S.sel.length && !S.day && !$('dlg').open) call('load'); });
+document.addEventListener('visibilitychange', function () { if (document.hidden) flush(); else if (D && !busy && !queue.length && !sent.length && !S.edit && !S.pk && !S.sel.length && !S.day && !$('dlg').open) call('load'); });
 
 window.START = function (keep) {
-  S = Object.assign({ tab: '', ym: '', edit: false, brush: 'A', sel: [], memo: '', day: 0, to: '', at: null, fresh: false, pk: null, flip: false }, keep); undo = []; queue = []; D = null; $('toast').className = '';
-  return call('load');
+  S = Object.assign({ tab: '', ym: '', edit: false, brush: 'A', sel: [], memo: '', day: 0, to: '', at: null, fresh: false, pk: null, flip: false }, keep); undo = []; queue = []; sent = []; bad = false; clearTimeout(timer); timer = 0; D = null; $('toast').className = '';
+  return call('load').then(function (ok) { if (ok) resume(); });
 };
 window.STATE = function () { return S; };
 window.BOOT();
