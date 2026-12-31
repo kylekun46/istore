@@ -48,7 +48,7 @@ header .w{display:flex;justify-content:space-between;align-items:baseline;paddin
 .c{min-height:66px;border-radius:11px;padding:5px 2px 6px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;font-size:14px;position:relative}
 .c b{font-size:16px;line-height:1.2}.c em{font-style:normal;font-size:14px;font-weight:600}.c.today{outline:3px solid var(--req);outline-offset:1px}.c.sel{background:var(--req);color:#fff}.c.sel em{color:#fff}.c:disabled{opacity:.5;cursor:default}.c.R:disabled{opacity:1}.c.R em{color:#fff}
 .c small{font-size:13px;line-height:1.1;font-weight:600}
-.g{display:grid;gap:4px 5px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}.g.head{position:sticky;top:0;background:var(--bg);z-index:2;font-weight:700;text-align:center;font-size:15px;padding:8px 0}
+.g{display:grid;gap:4px 5px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}.g.head{align-items:start;position:sticky;top:0;background:var(--bg);z-index:2;font-weight:700;text-align:center;font-size:15px;padding:8px 0}
 .g.now{background:var(--soft)}.dt{min-height:44px;text-align:left;font-weight:700;display:flex;gap:5px;align-items:center;justify-content:flex-start}.dt span{font-size:14px;font-weight:500}
 .cell{height:44px;border-radius:10px;font-weight:700;display:grid;place-items:center;font-size:15px;width:100%}div.cell.dim{opacity:.6}.nt{grid-column:2/-1;font-size:14px;color:var(--mute);padding-bottom:3px}
 .keys{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;margin:16px 0;color:var(--mute)}.keys b{display:inline-block;padding:0 7px;border-radius:6px;margin-right:4px}
@@ -59,12 +59,13 @@ header .w{display:flex;justify-content:space-between;align-items:baseline;paddin
 .step{display:flex;align-items:center;gap:4px}.step button{width:44px;height:44px;border-radius:11px;background:var(--soft);font-size:22px;font-weight:700}.step b{width:44px;text-align:center;font-size:20px}
 #dock{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);z-index:5;padding:10px 0 calc(10px + env(safe-area-inset-bottom,0px))}#dock:empty{display:none}
 .pal{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:8px}.pal button{min-height:44px;border-radius:10px;font-weight:700;font-size:14px}.pal [aria-pressed=true]{outline:3px solid var(--ink);outline-offset:2px}
-.pal small,.hint{display:none}.cell{scroll-margin:70px 0 210px}
+.pal small,.hint{display:none}.cell{scroll-margin:120px 0 210px}
 @media(hover:hover){.pal small{display:inline;opacity:.75;margin-left:6px}.hint{display:block;font-size:13px;color:var(--mute);margin-bottom:8px}.cell.at{outline:3px solid var(--ink);outline-offset:1px}}
 .bar{display:flex;gap:8px;align-items:center}.bar .btn{flex:1}
 input[type=text]{width:100%;min-height:48px;border:1px solid var(--mute);border-radius:12px;background:var(--bg);padding:0 14px;font-size:16px}label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
 main{padding-bottom:210px!important}.empty{padding:40px 0;text-align:center;color:var(--mute)}
 dialog{border:0;border-radius:20px;padding:22px;width:min(420px,calc(100vw - 32px));background:var(--bg);color:var(--ink)}dialog::backdrop{background:#0008}dialog h2{font-size:21px;margin-bottom:6px}dialog .bar{margin-top:18px}
+.cnt{display:flex;flex-wrap:wrap;justify-content:center;gap:3px;margin-top:4px}.cnt b{font-size:13px;line-height:20px;padding:0 6px;border-radius:6px;white-space:nowrap}.cnt .full{background:var(--ink);color:var(--bg)}
 .pick{cursor:cell;user-select:none;-webkit-user-select:none}.pk{position:relative}.pk::after{content:"";position:absolute;inset:-3px;border-radius:8px;background:light-dark(#2b7fff38,#6aa5ff4d);box-shadow:inset 0 0 0 2px light-dark(#1769e0,#8dbbff);pointer-events:none}.tip{display:none}@media(hover:hover) and (pointer:fine){.tip{display:block;font-size:14px;color:var(--mute);margin-bottom:8px}}
 #toast{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:12px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9;width:max-content;max-width:calc(100vw - 32px)}#toast.on{opacity:1}
 </style>
@@ -205,10 +206,15 @@ function calendar(m, pick) {
       return '<button class="c ' + (on ? 'sel' : r && r.s === 'ok' ? 'R' : 'none') + '" data-a="pick" data-v="' + x.d + '" aria-pressed="' + on + '" aria-label="' + lab + '"' + (r || x.past || !m.open ? ' disabled' : '') + '>' + num + '<small>' + (r ? ST[r.s] : oth ? (on ? '겹침' : '<span class="red">다른 ' + oth + '</span>') : '') + '</small></button>';
     }).join('') + '</div>';
 }
+/* 이름 밑 개수: 휴무는 쓴 날/쉴 수 있는 날, 딱 맞으면 진하게, 넘으면 빨갛게 */
+function counts(m, e) {
+  const r = calc(m, e), full = Object.values(m.cells[e] || {}).filter(function (v) { return v === 'D' || v === 'F'; }).length;
+  return '<span class="cnt"><b class="A">오전 ' + r.a + '</b><b class="B">오후 ' + r.b + '</b><b class="' + (r.off > r.quota ? 'R' : r.off === r.quota ? 'full' : 'O') + '">휴무 ' + r.off + '/' + r.quota + '</b>' + (r.y ? '<b class="Y">연차 ' + r.y + '</b>' : '') + (full ? '<b class="D">풀타임 ' + full + '</b>' : '') + '</span>';
+}
 function table(m) {
   const t = team(m), cols = 'style="grid-template-columns:56px repeat(' + t.length + ',minmax(0,1fr))"';
   const at = function (r, c) { return D.admin && !S.edit ? ' data-r="' + r + '" data-c="' + c + '"' : ''; };
-  return '<div class="g head" ' + cols + '><span' + at(0, 0) + '>' + (D.admin ? '날짜' : '') + '</span>' + t.map(function (s, i) { return '<span' + at(0, i + 1) + '>' + esc(s.name) + '</span>'; }).join('') + '</div>' + days(m).map(function (x) {
+  return '<div class="g head" ' + cols + '><span' + at(0, 0) + '>' + (D.admin ? '날짜' : '') + '</span>' + t.map(function (s, i) { return '<span' + at(0, i + 1) + '>' + esc(s.name) + (D.admin ? counts(m, s.id) : '') + '</span>'; }).join('') + '</div>' + days(m).map(function (x) {
     const note = [x.name, m.note[x.d]].filter(Boolean).join(' · ');
     return '<div class="g' + (x.now ? ' now' : '') + '" ' + cols + '>' + (D.admin ? '<button class="dt' + (x.red ? ' red' : '') + '"' + at(x.d, 0) + ' data-a="day" data-v="' + x.d + '" aria-label="' + x.d + '일 비고와 빨간날">' : '<div class="dt' + (x.red ? ' red' : '') + '">') + x.d + '<span>' + WD[x.w] + '</span>' + (D.admin ? '</button>' : '</div>') +
       t.map(function (s, i) {
