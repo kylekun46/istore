@@ -282,7 +282,7 @@ function staffView(m) {
     const rs = m.reqs.slice().sort(function (a, b) { return a.d - b.d; });
     if (rs.length) h += '<h2 style="font-size:20px;margin-top:26px">내 신청</h2>' + rs.map(function (r) { return reqRow(m, r, r.s === 'wait' ? '<div class="acts"><button class="btn sub" data-a="cancel" data-v="' + r.id + '">취소</button></div>' : '<b class="' + (r.s === 'no' ? 'red' : '') + '">' + ST[r.s] + '</b>'); }).join('');
   } else if (!m.pub) h += '<p class="empty">' + mName(m.ym) + ' 근무표는 아직 짜는 중이에요.' + (m.open ? '<br><button class="btn" style="margin-top:14px" data-a="tab" data-v="ask">휴무 신청하기</button>' : '') + '</p>';
-  else h += (S.tab === 'mine' ? calendar(m) : table(m)) + keys();
+  else h += (S.tab === 'mine' ? calendar(m) + picBtn() : table(m)) + keys();
   $('dock').innerHTML = S.tab === 'ask' && S.sel.length ? (function () { const o = S.sel.filter(function (d) { return m.busy.includes(d); }).sort(function (a, b) { return a - b; }); return o.length ? '<div class="w"><p class="warnbox" style="margin-bottom:8px"><b>' + o.join('일, ') + '일</b>은 다른 직원과 휴무가 겹쳐요.</p></div>' : ''; })() + '<div class="w bar"><button class="btn sub" data-a="clear" style="flex:none">지우기</button><button class="btn" data-a="request">' + S.sel.length + '일 휴무 신청하기</button></div>' : S.tab === 'mine' && m.pub ? dayCard(m) : '';
   return h;
 }
@@ -296,7 +296,7 @@ function adminView(m) {
     dock = S.edit ? '<div class="w"><p class="hint">키보드: 1 A, 2 B, 3 휴무, 0 지우기, 화살표로 칸 이동. 입력하면 다음 날로 넘어가요.</p><div class="pal">' + CODES_UI.map(function (c) { return '<button class="' + (c || 'none') + '" data-a="brush" data-v="' + c + '" aria-pressed="' + (S.brush === c) + '">' + (c ? (c === 'R' ? '신청휴무' : T[c][0]) : '지우개') + (c in HOT ? '<small>' + HOT[c] + '</small>' : '') + '</button>'; }).join('') + '</div><div class="bar"><button class="btn sub" data-a="undo"' + (undo.length ? '' : ' disabled') + '>되돌리기</button><button class="btn" data-a="edit">수정 끝내기</button></div></div>'
       : S.pk ? pickDock(m) : '<div class="w bar"><button class="btn" data-a="edit">근무표 수정하기</button></div>';
   } else if (S.tab === 'mine') {
-    h += hero() + stats(m) + moved(m) + calendar(m) + keys(); dock = dayCard(m);
+    h += hero() + stats(m) + moved(m) + calendar(m) + picBtn() + keys(); dock = dayCard(m);
   } else if (S.tab === 'inbox') {
     h += inbox(m); dock = reqCard(m);
   } else if (S.tab === 'days') {
@@ -416,6 +416,62 @@ document.addEventListener('keydown', function (ev) {
   paint(S.at[0], S.at[1], v); if (v) move(0, 1); else draw();
 });
 
+/* ---------- 달력을 사진으로 ---------- */
+async function drawPic(m) {
+  const probe = document.createElement('i'); document.body.appendChild(probe);
+  const css = function (cls, v) { probe.className = cls; probe.style.color = v ? 'var(' + v + ')' : ''; const c = getComputedStyle(probe); return v ? c.color : [c.backgroundColor, c.color]; };
+  const col = {}; ['A', 'B', 'D', 'F', 'HA', 'HB', 'O', 'R', 'Y'].forEach(function (k) { col[k] = css(k); });
+  const ink = css('', '--ink'), mute = css('', '--mute'), line = css('', '--line'), red = css('', '--red'), bg = css('', '--bg'); probe.remove();
+  const me = D.staff.find(function (s) { return s.id === D.me; }), r = calc(m, D.me), ds = days(m), W = 1080, P = 48, G = 8, cw = (W - P * 2 - G * 6) / 7, ch = 136;
+  const top = 338 + (r.txt.length ? 44 : 0), rows = Math.ceil((ds[0].w + ds.length) / 7), used = ['A', 'B', 'D', 'HA', 'HB', 'F', 'R'].filter(function (k) { return k === 'A' || k === 'B' || Object.values(m.cells[D.me] || {}).includes(k); });
+  const F = 'Pretendard,"Apple SD Gothic Neo","Noto Sans KR",sans-serif', all = $('app').textContent + D.store + me.name + me.role + '년월일이월넘김받음신청해서받은휴무';
+  try { await Promise.race([Promise.all([500, 700, 800].map(function (w) { return document.fonts.load(w + ' 30px Pretendard', all); })), new Promise(function (ok) { setTimeout(ok, 2500); })]); } catch (e) { bad = bad; }
+  const cv = document.createElement('canvas'), g = cv.getContext('2d');
+  const put = function (t, x, y, size, w, c, al) { g.font = w + ' ' + size + 'px ' + F; g.fillStyle = c; g.textAlign = al || 'center'; g.fillText(t, x, y); };
+  const rr = function (x, y, w, h, q, c) { g.beginPath(); g.moveTo(x + q, y); g.arcTo(x + w, y, x + w, y + h, q); g.arcTo(x + w, y + h, x, y + h, q); g.arcTo(x, y + h, x, y, q); g.arcTo(x, y, x + w, y, q); g.closePath(); g.fillStyle = c; g.fill(); };
+  /* 아래 설명 줄: 폭을 재서 줄을 나눈다 */
+  const leg = []; let lx = P, ly = 0;
+  used.forEach(function (k) {
+    const a = k === 'R' ? '휴무' : k, b = k === 'R' ? '신청해서 받은 휴무' : T[k][1] + ' ' + T[k][2];
+    g.font = '700 24px ' + F; const bw = g.measureText(a).width + 26; g.font = '500 24px ' + F; const tw = g.measureText(b).width, full = bw + 10 + tw;
+    if (lx > P && lx + full > W - P) { lx = P; ly += 50; }
+    leg.push([k, a, b, lx, ly, bw]); lx += full + 30;
+  });
+  const legY = top + rows * (ch + G) + 24; cv.width = W; cv.height = legY + ly + 36 + P;
+  g.fillStyle = bg; g.fillRect(0, 0, W, cv.height);
+  put(m.ym.slice(0, 4) + '년 ' + mName(m.ym), P, 104, 60, 800, ink, 'left');
+  put(me.name + ' ' + me.role, W - P, 74, 30, 700, ink, 'right'); put(D.store, W - P, 108, 24, 500, mute, 'right');
+  g.fillStyle = line; g.fillRect(P, 142, W - P * 2, 2); g.fillRect(P, 262, W - P * 2, 2);
+  [[r.off + '/' + r.quota, '휴무'], [r.y, '연차'], [r.a, '오픈'], [r.b, '마감']].forEach(function (x, i) { const cx = P + (W - P * 2) * (i + .5) / 4; put(String(x[0]), cx, 200, 42, 800, ink); put(x[1], cx, 238, 24, 500, mute); });
+  if (r.txt.length) put('이월: ' + r.txt.join(', '), P, 304, 26, 500, mute, 'left');
+  WD.split('').forEach(function (w, i) { put(w, P + i * (cw + G) + cw / 2, top - 18, 24, 500, i % 6 ? mute : red); });
+  ds.forEach(function (x) {
+    const n = ds[0].w + x.d - 1, X = P + (n % 7) * (cw + G), Y = top + Math.floor(n / 7) * (ch + G), v = get(m, D.me, x.d), c = v ? col[v] : ['', mute], l = works(v) ? mates(m, x.d) : [], cx = X + cw / 2;
+    if (v) rr(X, Y, cw, ch, 18, c[0]); else { rr(X, Y, cw, ch, 18, line); rr(X + 2, Y + 2, cw - 4, ch - 4, 16, bg); }
+    put(String(x.d), cx, Y + 32, 24, 600, v ? c[1] : x.red ? red : mute);
+    if (v) put(chip(v), cx, Y + 68, 30, 800, c[1]);
+    (l.length > 2 ? [short(l[0].name), '외 ' + (l.length - 1)] : l.map(function (s) { return short(s.name); })).forEach(function (t, i) { put(t, cx, Y + 98 + i * 26, 22, 500, c[1]); });
+  });
+  leg.forEach(function (q) { rr(q[3], legY + q[4], q[5], 36, 9, col[q[0]][0]); put(q[1], q[3] + q[5] / 2, legY + q[4] + 27, 24, 700, col[q[0]][1]); put(q[2], q[3] + q[5] + 10, legY + q[4] + 27, 24, 500, mute, 'left'); });
+  return cv;
+}
+async function showPic() {
+  const m = cur(), cv = await drawPic(m), blob = await new Promise(function (ok) { cv.toBlob(ok, 'image/png'); });
+  const name = '근무표_' + m.ym + '_' + D.staff.find(function (s) { return s.id === D.me; }).name + '.png', file = new File([blob], name, { type: 'image/png' });
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  let can = false; try { can = ios && !!navigator.canShare && navigator.canShare({ files: [file] }); } catch (e) { can = false; }
+  const dl = $('dlg'); dl.onclose = null; dl.onkeydown = null;
+  dl.innerHTML = '<h2>' + mName(m.ym) + ' 달력 사진</h2><p class="mute">' + (can ? '아래 버튼을 누르고 ‘이미지 저장’을 고르면 사진 앨범에 들어가요.' : ios ? '사진을 길게 누르고 ‘사진 앱에 저장’을 고르세요.' : '아래 버튼을 누르면 사진 파일로 저장돼요.') + '</p><img id="pimg" alt="' + mName(m.ym) + ' 근무 달력" style="display:block;width:100%;max-height:56vh;object-fit:contain;margin-top:12px;-webkit-touch-callout:default"><div class="bar"><button class="btn sub" id="pno">닫기</button>' + (ios && !can ? '' : '<button class="btn" id="pok">' + (can ? '사진 앨범에 저장' : '사진 저장') + '</button>') + '</div>';
+  $('pimg').src = cv.toDataURL('image/png');
+  $('pno').onclick = function () { dl.close(); };
+  if ($('pok')) $('pok').onclick = async function () {
+    if (can) { try { await navigator.share({ files: [file] }); dl.close(); } catch (e) { if (e.name !== 'AbortError') toast('사진을 길게 눌러 저장해 주세요.'); } return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000); dl.close(); toast('사진을 저장했어요.');
+  };
+  dl.showModal();
+}
+const picBtn = function () { return '<button class="btn sub" style="width:100%;margin-top:14px" data-a="pic">달력 사진으로 저장</button>'; };
+
 /* ---------- 드래그해서 복사 (컴퓨터) ---------- */
 const box = function () { const p = S.pk; return { r1: Math.min(p.r1, p.r2), r2: Math.max(p.r1, p.r2), c1: Math.min(p.c1, p.c2), c2: Math.max(p.c1, p.c2) }; };
 function mark() {
@@ -480,6 +536,7 @@ document.addEventListener('keydown', function (ev) {
 });
 
 const ACT = {
+  pic: function () { showPic().catch(function () { toast('사진을 만들지 못했어요. 다시 눌러 주세요.'); }); },
   pickOff: function () { S.pk = null; draw(); },
   pickAll: function () { pickTo(0, 0, days(cur()).length, team(cur()).length); },
   pickCopy: function () { copyPicked(); },
