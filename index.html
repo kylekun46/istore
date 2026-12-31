@@ -65,6 +65,7 @@ header .w{display:flex;justify-content:space-between;align-items:baseline;paddin
 input[type=text]{width:100%;min-height:48px;border:1px solid var(--mute);border-radius:12px;background:var(--bg);padding:0 14px;font-size:16px}label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
 main{padding-bottom:210px!important}.empty{padding:40px 0;text-align:center;color:var(--mute)}
 dialog{border:0;border-radius:20px;padding:22px;width:min(420px,calc(100vw - 32px));background:var(--bg);color:var(--ink)}dialog::backdrop{background:#0008}dialog h2{font-size:21px;margin-bottom:6px}dialog .bar{margin-top:18px}
+.pick{cursor:cell;user-select:none;-webkit-user-select:none}.pk{position:relative}.pk::after{content:"";position:absolute;inset:-3px;border-radius:8px;background:light-dark(#2b7fff38,#6aa5ff4d);box-shadow:inset 0 0 0 2px light-dark(#1769e0,#8dbbff);pointer-events:none}.tip{display:none}@media(hover:hover) and (pointer:fine){.tip{display:block;font-size:14px;color:var(--mute);margin-bottom:8px}}
 #toast{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:12px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9;width:max-content;max-width:calc(100vw - 32px)}#toast.on{opacity:1}
 </style>
 <header><div class="w"><h1 id="store">iStore 근무표</h1><span id="me" class="mute"></span></div></header>
@@ -206,13 +207,14 @@ function calendar(m, pick) {
 }
 function table(m) {
   const t = team(m), cols = 'style="grid-template-columns:56px repeat(' + t.length + ',minmax(0,1fr))"';
-  return '<div class="g head" ' + cols + '><span></span>' + t.map(function (s) { return '<span>' + esc(s.name) + '</span>'; }).join('') + '</div>' + days(m).map(function (x) {
+  const at = function (r, c) { return D.admin && !S.edit ? ' data-r="' + r + '" data-c="' + c + '"' : ''; };
+  return '<div class="g head" ' + cols + '><span' + at(0, 0) + '>' + (D.admin ? '날짜' : '') + '</span>' + t.map(function (s, i) { return '<span' + at(0, i + 1) + '>' + esc(s.name) + '</span>'; }).join('') + '</div>' + days(m).map(function (x) {
     const note = [x.name, m.note[x.d]].filter(Boolean).join(' · ');
-    return '<div class="g' + (x.now ? ' now' : '') + '" ' + cols + '>' + (D.admin ? '<button class="dt' + (x.red ? ' red' : '') + '" data-a="day" data-v="' + x.d + '" aria-label="' + x.d + '일 비고와 빨간날">' : '<div class="dt' + (x.red ? ' red' : '') + '">') + x.d + '<span>' + WD[x.w] + '</span>' + (D.admin ? '</button>' : '</div>') +
-      t.map(function (s) {
+    return '<div class="g' + (x.now ? ' now' : '') + '" ' + cols + '>' + (D.admin ? '<button class="dt' + (x.red ? ' red' : '') + '"' + at(x.d, 0) + ' data-a="day" data-v="' + x.d + '" aria-label="' + x.d + '일 비고와 빨간날">' : '<div class="dt' + (x.red ? ' red' : '') + '">') + x.d + '<span>' + WD[x.w] + '</span>' + (D.admin ? '</button>' : '</div>') +
+      t.map(function (s, i) {
         const v = get(m, s.id, x.d), c = 'cell ' + (v || 'none');
         const w = D.admin && !v && m.reqs.some(function (r) { return r.e === s.id && r.d === x.d && r.s === 'wait'; }) ? '신청' : chip(v);
-        return S.edit ? '<button class="' + c + (S.at && S.at[0] === s.id && S.at[1] === x.d ? ' at' : '') + '" data-a="paint" data-e="' + s.id + '" data-v="' + x.d + '" aria-label="' + esc(s.name) + ' ' + x.d + '일">' + w + '</button>' : '<div class="' + c + '">' + w + '</div>';
+        return S.edit ? '<button class="' + c + (S.at && S.at[0] === s.id && S.at[1] === x.d ? ' at' : '') + '" data-a="paint" data-e="' + s.id + '" data-v="' + x.d + '" aria-label="' + esc(s.name) + ' ' + x.d + '일">' + w + '</button>' : '<div class="' + c + '"' + at(x.d, i + 1) + '>' + w + '</div>';
       }).join('') + (note ? '<div class="nt"><span class="' + (x.name ? 'red' : '') + '">' + esc(x.name) + '</span>' + (x.name && m.note[x.d] ? ' · ' : '') + esc(m.note[x.d] || '') + '</div>' : '') + '</div>';
   }).join('');
 }
@@ -280,9 +282,9 @@ function adminView(m) {
   h = seg([['plan', '근무표'], ['mine', '내 달력'], ['inbox', '신청' + (wait ? '<span class="badge">' + wait + '</span>' : '')], ['days', '이월'], ['link', '링크']]) + h;
   if (S.tab === 'plan') {
     const g = gaps(m);
-    h += '<div class="tog">' + sw('flag', 'pub', m.pub, '직원에게 공개') + sw('flag', 'open', m.open, '휴무 신청 받기') + '</div>' + (g.length ? '<p class="warnbox"><b>확인해 보세요</b> ' + g.join(', ') + '</p>' : '') + table(m) + keys();
+    h += '<div class="tog">' + sw('flag', 'pub', m.pub, '직원에게 공개') + sw('flag', 'open', m.open, '휴무 신청 받기') + '</div>' + (g.length ? '<p class="warnbox"><b>확인해 보세요</b> ' + g.join(', ') + '</p>' : '') + (S.edit ? table(m) : '<p class="tip">복사할 칸을 마우스로 드래그하고 ⌘C를 누르세요. 날짜와 이름부터 드래그하면 함께 복사돼요.</p><div class="pick">' + table(m) + '</div>') + keys();
     dock = S.edit ? '<div class="w"><p class="hint">키보드: 1 A, 2 B, 3 휴무, 0 지우기, 화살표로 칸 이동. 입력하면 다음 날로 넘어가요.</p><div class="pal">' + CODES_UI.map(function (c) { return '<button class="' + (c || 'none') + '" data-a="brush" data-v="' + c + '" aria-pressed="' + (S.brush === c) + '">' + (c ? (c === 'R' ? '신청휴무' : T[c][0]) : '지우개') + (c in HOT ? '<small>' + HOT[c] + '</small>' : '') + '</button>'; }).join('') + '</div><div class="bar"><button class="btn sub" data-a="undo"' + (undo.length ? '' : ' disabled') + '>되돌리기</button><button class="btn" data-a="edit">수정 끝내기</button></div></div>'
-      : '<div class="w bar"><button class="btn" data-a="edit">근무표 수정하기</button></div>';
+      : S.pk ? pickDock(m) : '<div class="w bar"><button class="btn" data-a="edit">근무표 수정하기</button></div>';
   } else if (S.tab === 'mine') {
     h += hero() + stats(m) + moved(m) + calendar(m) + keys(); dock = dayCard(m);
   } else if (S.tab === 'inbox') {
@@ -309,6 +311,7 @@ function draw() {
   const m = cur(), me = D.staff.find(function (s) { return s.id === D.me; });
   $('store').textContent = D.store; $('me').textContent = me.name + ' ' + me.role;
   $('app').innerHTML = D.admin ? adminView(m) : staffView(m);
+  mark();
 }
 function blocked(msg) { D = null; $('dock').innerHTML = ''; $('me').textContent = ''; $('app').innerHTML = '<p class="empty" style="font-size:18px;color:var(--ink)">' + esc(msg) + '</p>'; }
 
@@ -379,16 +382,83 @@ document.addEventListener('keydown', function (ev) {
   paint(S.at[0], S.at[1], v); if (v) move(0, 1); else draw();
 });
 
+/* ---------- 드래그해서 복사 (컴퓨터) ---------- */
+const box = function () { const p = S.pk; return { r1: Math.min(p.r1, p.r2), r2: Math.max(p.r1, p.r2), c1: Math.min(p.c1, p.c2), c2: Math.max(p.c1, p.c2) }; };
+function mark() {
+  const b = S.pk && box();
+  document.querySelectorAll('[data-r]').forEach(function (e) { const r = Number(e.dataset.r), c = Number(e.dataset.c); e.classList.toggle('pk', !!b && r >= b.r1 && r <= b.r2 && c >= b.c1 && c <= b.c2); });
+}
+/* 날짜 칸은 원래 시트처럼 일자와 요일 두 칸으로 나간다 */
+function picked(m) {
+  const b = box(), t = team(m), ds = days(m), rows = [];
+  for (let r = b.r1; r <= b.r2; r++) {
+    const row = [];
+    for (let c = b.c1; c <= b.c2; c++) {
+      if (!c) { if (r) row.push(String(r), WD[ds[r - 1].w]); else row.push('일자', '요일'); }
+      else row.push(r ? chip(get(m, t[c - 1].id, r)) : t[c - 1].name);
+    }
+    rows.push(row);
+  }
+  return S.flip ? rows[0].map(function (_, i) { return rows.map(function (row) { return row[i]; }); }) : rows;
+}
+function pickDock(m) {
+  const b = box(), t = team(m), who = t.slice(Math.max(b.c1, 1) - 1, b.c2).map(function (s) { return s.name; }), r1 = Math.max(b.r1, 1);
+  const what = [b.r2 ? (r1 === b.r2 ? r1 + '일' : r1 + '일~' + b.r2 + '일') : '이름 줄', who.length ? who.join(', ') : '날짜'].join(' · ');
+  return '<div class="w"><div class="bar" style="justify-content:space-between;margin-bottom:8px"><strong>' + esc(what) + '</strong>' + sw('flip', '', S.flip, '가로·세로 바꾸기') + '</div><div class="bar"><button class="btn sub" data-a="pickOff" style="flex:none">취소</button><button class="btn sub" data-a="pickAll" style="flex:none">한 달 전체</button><button class="btn" data-a="pickCopy">복사하기 ⌘C</button></div></div>';
+}
+async function copyPicked() {
+  const rows = picked(cur()), text = rows.map(function (r) { return r.join('\t'); }).join('\n');
+  const html = '<table border="1" style="border-collapse:collapse;text-align:center">' + rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table>';
+  let ok = false;
+  try { await navigator.clipboard.write([new ClipboardItem({ 'text/plain': new Blob([text], { type: 'text/plain' }), 'text/html': new Blob([html], { type: 'text/html' }) })]); ok = true; } catch (e) { ok = false; }
+  if (!ok) {
+    const a = document.createElement('textarea'); a.value = text; a.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.appendChild(a); a.select();
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    a.remove();
+  }
+  toast(ok ? '복사했어요. 붙여 넣을 첫 칸을 누르고 ⌘V 하세요.' : '복사하지 못했어요. 다시 눌러 주세요.');
+}
+let drag = null;
+const canPick = function () { return D && D.admin && S.tab === 'plan' && !S.edit && !$('dlg').open; };
+const pickTo = function (r1, c1, r2, c2) { S.pk = { r1: r1, c1: c1, r2: r2, c2: c2 }; mark(); $('dock').innerHTML = pickDock(cur()); };
+document.addEventListener('pointerdown', function (ev) {
+  const e = ev.target.closest('[data-r]'); drag = null;
+  if (ev.pointerType !== 'mouse' || ev.button || !e || !canPick()) return;
+  const r = Number(e.dataset.r), c = Number(e.dataset.c);
+  if (ev.shiftKey && S.pk) { ev.preventDefault(); pickTo(S.pk.r1, S.pk.c1, r, c); return; }
+  drag = { r: r, c: c, moved: false };
+  if (!e.dataset.a) pickTo(r, c, r, c);
+});
+document.addEventListener('pointermove', function (ev) {
+  if (!drag) return;
+  if (!(ev.buttons & 1)) { drag = null; return; }
+  if (ev.clientY > innerHeight - 150) scrollBy(0, 14); else if (ev.clientY < 60) scrollBy(0, -14);
+  const at = document.elementFromPoint(ev.clientX, ev.clientY), e = at && at.closest('[data-r]'); if (!e) return;
+  const r = Number(e.dataset.r), c = Number(e.dataset.c);
+  if (!drag.moved && r === drag.r && c === drag.c) return;
+  drag.moved = true; pickTo(drag.r, drag.c, r, c);
+});
+document.addEventListener('pointerup', function () { drag = null; });
+document.addEventListener('keydown', function (ev) {
+  if (!canPick() || !S.pk) return;
+  if ((ev.metaKey || ev.ctrlKey) && ev.code === 'KeyC') { ev.preventDefault(); copyPicked(); }
+  else if (ev.key === 'Escape') ACT.pickOff();
+});
+
 const ACT = {
+  pickOff: function () { S.pk = null; draw(); },
+  pickAll: function () { pickTo(0, 0, days(cur()).length, team(cur()).length); },
+  pickCopy: function () { copyPicked(); },
+  flip: function () { S.flip = !S.flip; $('dock').innerHTML = pickDock(cur()); },
   none: function (v) { call('none', { ym: S.ym, on: v === '1' }, v === '1' ? '신청휴무 없음으로 알렸어요.' : '취소했어요. 다시 신청할 수 있어요.'); },
   tab: function (v) {
     const has = function (m) { return m.reqs.some(function (r) { return r.s === 'wait'; }); };
     if (v === 'inbox' && !has(cur())) { const n = D.months.find(has); if (n) S.ym = n.ym; }
-    S.tab = v; S.edit = false; S.sel = []; S.day = 0; draw(); },
-  go: function (v) { S.ym = D.months[D.months.indexOf(cur()) + Number(v)].ym; S.sel = []; S.day = 0; if (S.at) S.at = [S.at[0], 1]; draw(); },
-  addMonth: async function () { const n = step(S.ym, 1); if (await call('addMonth', { ym: n }, mName(n) + ' 달력을 만들었어요.')) { S.ym = n; S.day = 0; if (S.at) S.at = [S.at[0], 1]; draw(); } },
+    S.tab = v; S.pk = null; S.edit = false; S.sel = []; S.day = 0; draw(); },
+  go: function (v) { S.ym = D.months[D.months.indexOf(cur()) + Number(v)].ym; S.pk = null; S.sel = []; S.day = 0; if (S.at) S.at = [S.at[0], 1]; draw(); },
+  addMonth: async function () { const n = step(S.ym, 1); if (await call('addMonth', { ym: n }, mName(n) + ' 달력을 만들었어요.')) { S.ym = n; S.pk = null; S.day = 0; if (S.at) S.at = [S.at[0], 1]; draw(); } },
   edit: function () {
-    S.edit = !S.edit; S.fresh = false;
+    S.edit = !S.edit; S.pk = null; S.fresh = false;
     if (S.edit) { const m = cur(), l = team(m); S.at = [l[0].id, 1]; l.slice().reverse().forEach(function (s) { const x = days(m).find(function (x) { return !get(m, s.id, x.d); }); if (x) S.at = [s.id, x.d]; }); }
     draw(); if (S.edit) showAt();
   },
@@ -434,10 +504,10 @@ document.addEventListener('click', async function (ev) {
   ACT[a](b.dataset.v, b);
 });
 document.addEventListener('input', function (e) { if (e.target.id === 'memo') S.memo = e.target.value; });
-document.addEventListener('visibilitychange', function () { if (document.hidden) flush(); else if (D && !queue.length && !S.edit && !S.sel.length && !S.day && !$('dlg').open) call('load'); });
+document.addEventListener('visibilitychange', function () { if (document.hidden) flush(); else if (D && !queue.length && !S.edit && !S.pk && !S.sel.length && !S.day && !$('dlg').open) call('load'); });
 
 window.START = function (keep) {
-  S = Object.assign({ tab: '', ym: '', edit: false, brush: 'A', sel: [], memo: '', day: 0, to: '', at: null, fresh: false }, keep); undo = []; queue = []; D = null; $('toast').className = '';
+  S = Object.assign({ tab: '', ym: '', edit: false, brush: 'A', sel: [], memo: '', day: 0, to: '', at: null, fresh: false, pk: null, flip: false }, keep); undo = []; queue = []; D = null; $('toast').className = '';
   return call('load');
 };
 window.STATE = function () { return S; };
